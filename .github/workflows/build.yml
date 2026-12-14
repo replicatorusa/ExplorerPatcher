@@ -23,11 +23,16 @@ env:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
-    runs-on: windows-2025-vs2026
-    timeout-minutes: 30
+    # GitHub-hosted Windows Server 2025 image. As of June 2026 this label
+    # includes Visual Studio 2026 (toolset v145) at
+    # C:\Program Files\Microsoft Visual Studio\18\Enterprise.
+    # The previous label windows-2025-vs2026 is a runner this fork does not have.
+    runs-on: windows-2025
+    timeout-minutes: 60
     steps:
       - name: Print inputs
         if: github.event_name == 'workflow_dispatch'
@@ -62,6 +67,18 @@ jobs:
         shell: bash
         run: |
           echo "sha_short=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          # Artifact names cannot contain '/'. Branch names on this fork do.
+          echo "ref_slug=${GITHUB_REF_NAME//\//-}" >> $GITHUB_OUTPUT
+
+      - name: Show Visual Studio installation
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere.exe was not found" }
+          & $vswhere -all -products * -format json | Out-Host
+          $msvc = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $msvc) { throw "The hosted image has no MSVC x86/x64 toolset. Expected Visual Studio 2026 (v145)." }
+          Write-Host "MSVC installation: $msvc"
 
       - name: Enable SimpleWindowSwitcher support for newer Windows SDKs
         shell: cmd
@@ -148,6 +165,18 @@ jobs:
           )
           exit /b 0
 
+      - name: Verify x64 installer
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:GITHUB_WORKSPACE "build\Release\x64\ep_setup.exe"
+          if (-not (Test-Path $setup)) { throw "build\Release\x64\ep_setup.exe was not produced" }
+          $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
+          Write-Host "FileVersion=$($vi.FileVersion)"
+          Write-Host "ProductVersion=$($vi.ProductVersion)"
+          if ($vi.FileVersion -notmatch '^26100\.9711\.71\.4') {
+            throw "ep_setup.exe FileVersion is '$($vi.FileVersion)', expected 26100.9711.71.4"
+          }
+
       - name: Delete intermediate files
         shell: bash
         run: |
@@ -160,7 +189,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ep_bin_multi_${{ steps.vars.outputs.sha_short }}_${{ github.ref_name }}
+          name: ep_bin_multi_${{ steps.vars.outputs.sha_short }}_${{ steps.vars.outputs.ref_slug }}
           path: |
             build/Release/
           if-no-files-found: error
