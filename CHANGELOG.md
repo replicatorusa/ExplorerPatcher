@@ -53,6 +53,10 @@ Tested on OS builds 22621.4317 x64, 22631.7652 x64, 26100.8037 ARM64, 26300.9711
 
 * Fixed leaked registry handles in UBR retrieval code. (b5c7609, valinet/libvalinet@a44465d, valinet/sws@e18b076) (#5245)
 
+##### 4
+
+* Fixed an intermittent `explorer.exe` deadlock at logon with the Windows 10 taskbar. `SignalShellReady` and the taskbar thread could both be inside `UpdateStartMenuPositioning`, so `AllLogonTasks` and `StartLayoutInit` never finished until Windows restarted Explorer. Present since 70.1. (#5285)
+
 ## 26100.8457.70
 
 Tested on OS builds 22621.4317 x64, 22631.7079 x64, 26100.6899 ARM64, 26200.8457 x64, 26300.8493 x64, 26300.8758 x64, 28000.2269 ARM64, and 29617.1000 x64.
